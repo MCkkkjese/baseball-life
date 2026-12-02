@@ -5,9 +5,9 @@ import { HandbookModal } from './components/HandbookModal';
 import { StageCutscene } from './components/StageCutscene';
 import { StartScreen } from './components/StartScreen';
 import { evaluateEnding } from './data/endings';
-import { FLAVOR_EVENTS } from './data/flavorEvents';
 import { pickQuestionsForStage } from './data/questions';
 import { POSITIONS, STAGES } from './data/stages';
+import { YEAR_LIFE_EVENTS } from './data/yearLifeEvents';
 import {
   AnsweredRecord,
   LifeLogEntry,
@@ -19,8 +19,10 @@ import {
   StatDelta,
   Talent,
 } from './types/game';
+import { gameSound } from './utils/sound';
 
 type Phase = 'start' | 'playing' | 'ending';
+type TurnStep = 'life_event' | 'crisis';
 
 const QUESTIONS_PER_STAGE = 3;
 
@@ -39,6 +41,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('start');
   const [handbookOpen, setHandbookOpen] = useState(false);
   const [cutsceneStage, setCutsceneStage] = useState<StageInfo | null>(null);
+  const [muted, setMuted] = useState(false);
 
   // Player Profile
   const [playerName, setPlayerName] = useState('陳大谷');
@@ -54,6 +57,7 @@ export function App() {
   });
   const [stageIdx, setStageIdx] = useState(0);
   const [questionIdx, setQuestionIdx] = useState(0);
+  const [turnStep, setTurnStep] = useState<TurnStep>('life_event');
   const [stageQuestionsMap, setStageQuestionsMap] = useState<Record<StageId, QuizQuestion[]>>(
     {} as Record<StageId, QuizQuestion[]>
   );
@@ -75,7 +79,16 @@ export function App() {
   const currentStage = STAGES[stageIdx] ?? STAGES[0];
   const currentStageQuestions = stageQuestionsMap[currentStage.id] ?? [];
   const currentQuestion = currentStageQuestions[questionIdx];
-  const currentAge = currentStage.years[questionIdx] ?? currentStage.years[0];
+  const currentYearEvent =
+    YEAR_LIFE_EVENTS[currentStage.id][questionIdx] ?? YEAR_LIFE_EVENTS[currentStage.id][0];
+
+  const handleToggleMute = () => {
+    setMuted((prev) => {
+      const next = !prev;
+      gameSound.muted = next;
+      return next;
+    });
+  };
 
   const handleStart = (
     name: string,
@@ -89,34 +102,47 @@ export function App() {
     });
 
     const firstStage = STAGES[0];
+    const firstEvent = YEAR_LIFE_EVENTS[firstStage.id][0];
+    const statsAfterFirstEvent = applyDelta(initialStats, firstEvent.delta);
+
+    gameSound.playStageUp();
 
     setPlayerName(name);
     setPositionId(posId);
     setTalents(chosenTalents);
-    setStats(initialStats);
+    setStats(statsAfterFirstEvent);
     setStageQuestionsMap(map);
     setStageIdx(0);
     setQuestionIdx(0);
+    setTurnStep('life_event');
     setSelectedOptionId(null);
-    setLastDelta(null);
+    setLastDelta(firstEvent.delta);
     setStreak(0);
     setMaxStreak(0);
     setRecords([]);
     setEarlyFailReason(undefined);
     setLogs([
       {
-        id: `intro-${firstStage.id}`,
-        age: firstStage.years[0],
+        id: `life-${firstEvent.age}`,
+        age: firstEvent.age,
         stageId: firstStage.id,
-        stageName: firstStage.shortName,
-        type: 'milestone',
-        title: `重生啟動！加入${firstStage.shortName}`,
-        summary: firstStage.stageIntro,
+        stageName: firstEvent.gradeLabel,
+        type: 'flavor',
+        title: `${firstEvent.emoji} ${firstEvent.title}`,
+        summary: firstEvent.story,
+        delta: firstEvent.delta,
       },
     ]);
     setPhase('playing');
     setCutsceneStage(firstStage);
     window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const handleProceedToCrisis = () => {
+    gameSound.playYearTurn();
+    setLastDelta(null);
+    setTurnStep('crisis');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
@@ -127,6 +153,7 @@ export function App() {
 
     const computedDelta: StatDelta = {};
     if (isCorrect) {
+      gameSound.playHomeRun();
       const extraSkill = talents.reduce((acc, t) => acc + (t.correctSkillBonus ?? 0), 0);
       const extraCyber = talents.reduce((acc, t) => acc + (t.correctCyberBonus ?? 0), 0);
       const extraRep = talents.reduce((acc, t) => acc + (t.correctRepBonus ?? 0), 0);
@@ -141,6 +168,7 @@ export function App() {
       setStreak(nextStreak);
       setMaxStreak((prev) => Math.max(prev, nextStreak));
     } else {
+      gameSound.playStrikeOut();
       const reduction = Math.min(
         0.55,
         talents.reduce((acc, t) => acc + (t.wrongPenaltyReduction ?? 0), 0)
@@ -173,16 +201,16 @@ export function App() {
         question: currentQuestion,
         selectedOptionId: optionId,
         isCorrect,
-        age: currentAge,
+        age: currentYearEvent.age,
       },
     ]);
 
     setLogs((prev) => [
       {
         id: `q-${currentQuestion.id}-${Date.now()}`,
-        age: currentAge,
+        age: currentYearEvent.age,
         stageId: currentStage.id,
-        stageName: currentStage.shortName,
+        stageName: currentYearEvent.gradeLabel,
         type: 'quiz_result',
         isCorrect,
         questionId: currentQuestion.id,
@@ -194,6 +222,37 @@ export function App() {
       },
       ...prev,
     ]);
+  };
+
+  const enterYearEvent = (nextStageObj: StageInfo, nextQIdx: number, triggerCutscene: boolean) => {
+    const nextEvent = YEAR_LIFE_EVENTS[nextStageObj.id][nextQIdx];
+    if (nextEvent) {
+      setStats((prev) => applyDelta(prev, nextEvent.delta));
+      setLastDelta(nextEvent.delta);
+      setLogs((prev) => [
+        {
+          id: `life-${nextEvent.age}-${Date.now()}`,
+          age: nextEvent.age,
+          stageId: nextStageObj.id,
+          stageName: nextEvent.gradeLabel,
+          type: 'flavor',
+          title: `${nextEvent.emoji} ${nextEvent.title}`,
+          summary: nextEvent.story,
+          delta: nextEvent.delta,
+        },
+        ...prev,
+      ]);
+    }
+    setQuestionIdx(nextQIdx);
+    setTurnStep('life_event');
+    setSelectedOptionId(null);
+    if (triggerCutscene) {
+      gameSound.playStageUp();
+      setCutsceneStage(nextStageObj);
+    } else {
+      gameSound.playYearTurn();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNextTurn = () => {
@@ -211,54 +270,13 @@ export function App() {
     }
 
     if (questionIdx + 1 < currentStageQuestions.length) {
-      const nextQIdx = questionIdx + 1;
-      const nextAge = currentStage.years[nextQIdx] ?? currentAge + 1;
-
-      const stageFlavors = FLAVOR_EVENTS.filter((e) => e.stageId === currentStage.id);
-      const flavor = stageFlavors[questionIdx % stageFlavors.length];
-      if (flavor) {
-        setStats((prev) => applyDelta(prev, flavor.delta));
-        setLogs((prev) => [
-          {
-            id: `flavor-${currentStage.id}-${nextQIdx}-${Date.now()}`,
-            age: nextAge,
-            stageId: currentStage.id,
-            stageName: currentStage.shortName,
-            type: 'flavor',
-            title: `⚾ ${flavor.title}`,
-            summary: flavor.description,
-            delta: flavor.delta,
-          },
-          ...prev,
-        ]);
-      }
-
-      setQuestionIdx(nextQIdx);
-      setSelectedOptionId(null);
-      setLastDelta(null);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      enterYearEvent(currentStage, questionIdx + 1, false);
     } else if (stageIdx + 1 < STAGES.length) {
       const nextStage = STAGES[stageIdx + 1];
       setStageIdx(stageIdx + 1);
-      setQuestionIdx(0);
-      setSelectedOptionId(null);
-      setLastDelta(null);
-      setCutsceneStage(nextStage);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-
-      setLogs((prev) => [
-        {
-          id: `stage-${nextStage.id}-${Date.now()}`,
-          age: nextStage.years[0],
-          stageId: nextStage.id,
-          stageName: nextStage.shortName,
-          type: 'milestone',
-          title: `🎉 晉級「${nextStage.shortName}」！`,
-          summary: nextStage.stageIntro,
-        },
-        ...prev,
-      ]);
+      enterYearEvent(nextStage, 0, true);
     } else {
+      gameSound.playStageUp();
       setPhase('ending');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -289,7 +307,7 @@ export function App() {
         className="fixed inset-0 -z-20 bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: `url(${stadiumBgUrl})` }}
       />
-      {/* Bright White Airy Overlay for crisp readability */}
+      {/* Bright White Airy Overlay */}
       <div className="fixed inset-0 -z-10 bg-gradient-to-b from-white/55 via-white/40 to-white/65" />
 
       {phase === 'start' && (
@@ -299,7 +317,7 @@ export function App() {
         />
       )}
 
-      {phase === 'playing' && currentQuestion && (
+      {phase === 'playing' && currentQuestion && currentYearEvent && (
         <GameScreen
           playerName={playerName}
           position={position}
@@ -309,11 +327,15 @@ export function App() {
           currentStage={currentStage}
           questionIndexInStage={questionIdx}
           totalQuestionsInStage={currentStageQuestions.length}
-          currentAge={currentAge}
+          yearEvent={currentYearEvent}
+          turnStep={turnStep}
           currentQuestion={currentQuestion}
           selectedOptionId={selectedOptionId}
           streak={streak}
           logs={logs}
+          muted={muted}
+          onToggleMute={handleToggleMute}
+          onProceedToCrisis={handleProceedToCrisis}
           onSelectOption={handleSelectOption}
           onNextTurn={handleNextTurn}
           onOpenHandbook={() => setHandbookOpen(true)}
