@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { EndingScreen } from './components/EndingScreen';
 import { GameScreen } from './components/GameScreen';
 import { HandbookModal } from './components/HandbookModal';
+import { StageCutscene } from './components/StageCutscene';
 import { StartScreen } from './components/StartScreen';
 import { evaluateEnding } from './data/endings';
 import { FLAVOR_EVENTS } from './data/flavorEvents';
@@ -14,6 +15,7 @@ import {
   PositionId,
   QuizQuestion,
   StageId,
+  StageInfo,
   StatDelta,
   Talent,
 } from './types/game';
@@ -36,6 +38,7 @@ function applyDelta(stats: PlayerStats, delta: StatDelta): PlayerStats {
 export function App() {
   const [phase, setPhase] = useState<Phase>('start');
   const [handbookOpen, setHandbookOpen] = useState(false);
+  const [cutsceneStage, setCutsceneStage] = useState<StageInfo | null>(null);
 
   // Player Profile
   const [playerName, setPlayerName] = useState('陳大谷');
@@ -80,7 +83,6 @@ export function App() {
     chosenTalents: Talent[],
     initialStats: PlayerStats
   ) => {
-    // Prepare 3 randomized questions for each of the 6 stages (18 total per run)
     const map = {} as Record<StageId, QuizQuestion[]>;
     STAGES.forEach((stage) => {
       map[stage.id] = pickQuestionsForStage(stage.id, QUESTIONS_PER_STAGE);
@@ -113,6 +115,7 @@ export function App() {
       },
     ]);
     setPhase('playing');
+    setCutsceneStage(firstStage);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
@@ -122,7 +125,6 @@ export function App() {
     const isCorrect = optionId === currentQuestion.correctOptionId;
     setSelectedOptionId(optionId);
 
-    // Compute stat delta with talent modifiers
     const computedDelta: StatDelta = {};
     if (isCorrect) {
       const extraSkill = talents.reduce((acc, t) => acc + (t.correctSkillBonus ?? 0), 0);
@@ -185,8 +187,8 @@ export function App() {
         isCorrect,
         questionId: currentQuestion.id,
         title: isCorrect
-          ? `✅ 破解「${currentQuestion.categoryTag}」試煉`
-          : `❌ 在「${currentQuestion.categoryTag}」試煉失分`,
+          ? `💥 全壘打！化解「${currentQuestion.categoryTag}」`
+          : `💨 三振失分：「${currentQuestion.categoryTag}」`,
         summary: currentQuestion.keyTakeaway,
         delta: computedDelta,
       },
@@ -195,24 +197,23 @@ export function App() {
   };
 
   const handleNextTurn = () => {
-    // Check early game over
     if (stats.cyber <= 0) {
       setEarlyFailReason('cyber');
       setPhase('ending');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (stats.reputation <= 0) {
       setEarlyFailReason('reputation');
       setPhase('ending');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
-    // Advance within stage or to next stage
     if (questionIdx + 1 < currentStageQuestions.length) {
       const nextQIdx = questionIdx + 1;
       const nextAge = currentStage.years[nextQIdx] ?? currentAge + 1;
 
-      // Trigger a baseball life flavor event between questions
       const stageFlavors = FLAVOR_EVENTS.filter((e) => e.stageId === currentStage.id);
       const flavor = stageFlavors[questionIdx % stageFlavors.length];
       if (flavor) {
@@ -242,6 +243,7 @@ export function App() {
       setQuestionIdx(0);
       setSelectedOptionId(null);
       setLastDelta(null);
+      setCutsceneStage(nextStage);
       window.scrollTo({ top: 0, behavior: 'smooth' });
 
       setLogs((prev) => [
@@ -251,20 +253,23 @@ export function App() {
           stageId: nextStage.id,
           stageName: nextStage.shortName,
           type: 'milestone',
-          title: `🎉 晉級「${nextStage.shortName}」！（${nextStage.league}）`,
+          title: `🎉 晉級「${nextStage.shortName}」！`,
           summary: nextStage.stageIntro,
         },
         ...prev,
       ]);
     } else {
       setPhase('ending');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const handleRestart = () => {
     setPhase('start');
+    setCutsceneStage(null);
     setSelectedOptionId(null);
     setLastDelta(null);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   const accuracy =
@@ -275,8 +280,18 @@ export function App() {
     [stats, accuracy, earlyFailReason]
   );
 
+  const stadiumBgUrl = `${import.meta.env.BASE_URL}stadium-bg.jpg`;
+
   return (
-    <>
+    <div className="relative min-h-screen">
+      {/* Full-bleed Sunlit Baseball Stadium Background */}
+      <div
+        className="fixed inset-0 -z-20 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: `url(${stadiumBgUrl})` }}
+      />
+      {/* Bright White Airy Overlay for crisp readability */}
+      <div className="fixed inset-0 -z-10 bg-gradient-to-b from-white/55 via-white/40 to-white/65" />
+
       {phase === 'start' && (
         <StartScreen
           onStart={handleStart}
@@ -320,8 +335,17 @@ export function App() {
         />
       )}
 
+      {cutsceneStage && (
+        <StageCutscene
+          stage={cutsceneStage}
+          playerName={playerName}
+          isFirstStage={cutsceneStage.index === 1}
+          onContinue={() => setCutsceneStage(null)}
+        />
+      )}
+
       <HandbookModal isOpen={handbookOpen} onClose={() => setHandbookOpen(false)} />
-    </>
+    </div>
   );
 }
 

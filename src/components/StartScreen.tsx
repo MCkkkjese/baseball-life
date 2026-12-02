@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Dices, Play } from 'lucide-react';
-import { POSITIONS } from '../data/stages';
+import { BookOpen, Dices, Play, Sparkles } from 'lucide-react';
+import { POSITIONS, STAGES } from '../data/stages';
 import { TALENTS } from '../data/talents';
 import { PlayerStats, PositionId, Talent, TalentRarity } from '../types/game';
 
@@ -15,17 +15,17 @@ interface StartScreenProps {
 }
 
 const RARITY_STYLES: Record<TalentRarity, string> = {
-  SSR: 'border-amber-400/70 bg-amber-500/10',
-  SR: 'border-violet-400/70 bg-violet-500/10',
-  R: 'border-sky-400/70 bg-sky-500/10',
-  N: 'border-slate-600 bg-slate-800/70',
+  SSR: 'border-amber-400 bg-amber-50/90',
+  SR: 'border-violet-400 bg-violet-50/90',
+  R: 'border-sky-400 bg-sky-50/90',
+  N: 'border-slate-300 bg-slate-50/90',
 };
 
 const RARITY_BADGE: Record<TalentRarity, string> = {
-  SSR: 'bg-amber-400 text-slate-950',
-  SR: 'bg-violet-400 text-slate-950',
-  R: 'bg-sky-400 text-slate-950',
-  N: 'bg-slate-600 text-slate-100',
+  SSR: 'bg-amber-400 text-amber-950',
+  SR: 'bg-violet-500 text-white',
+  R: 'bg-sky-500 text-white',
+  N: 'bg-slate-400 text-white',
 };
 
 function rollSixTalents(): Talent[] {
@@ -88,46 +88,67 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
   const canStart = playerName.trim().length > 0 && selectedTalentIds.length === 3;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stadium-grid px-4 py-8">
-      <div className="w-full max-w-2xl space-y-5">
-        {/* Clean Minimal Header */}
-        <header className="flex items-start justify-between gap-4">
+    <div className="flex min-h-screen items-center justify-center px-4 py-8">
+      <div className="w-full max-w-2xl space-y-4">
+        {/* Bright Game Title Banner */}
+        <header className="flex items-center justify-between gap-3 rounded-3xl border border-white/80 bg-white/90 px-6 py-4 shadow-lg backdrop-blur-md">
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
+            <div className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-black text-emerald-700">
+              <Sparkles className="h-3 w-3" />
+              教育現場資安與隱私 × 野球養成
+            </div>
+            <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
               ⚾ 棒球人生重開模擬器
             </h1>
-            <p className="mt-1 text-sm text-emerald-300/90">
-              教育現場資安與隱私 × 國小少棒到 MLB
-            </p>
           </div>
           <button
             type="button"
             onClick={onOpenHandbook}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-emerald-400/60 hover:text-emerald-300"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-400 hover:text-emerald-700"
           >
-            <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-            題庫手冊
+            <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+            資安圖鑑
           </button>
         </header>
 
-        {/* Single Clean Setup Card */}
-        <main className="space-y-6 rounded-3xl border border-slate-800 bg-slate-900/90 p-5 shadow-2xl sm:p-7">
+        {/* Compact Stage Road Preview */}
+        <div className="flex items-center justify-between gap-1 overflow-x-auto rounded-2xl border border-white/80 bg-white/85 px-4 py-2.5 text-[11px] font-bold text-slate-600 shadow-sm backdrop-blur-md">
+          {STAGES.map((stage, i) => (
+            <React.Fragment key={stage.id}>
+              <span
+                className={`shrink-0 rounded-lg px-2 py-1 ${
+                  i === 0
+                    ? 'bg-emerald-500 text-white shadow-sm'
+                    : i === STAGES.length - 1
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {stage.shortName}
+              </span>
+              {i < STAGES.length - 1 && <span className="text-slate-300">→</span>}
+            </React.Fragment>
+          ))}
+        </div>
+
+        {/* Main White Game Setup Card */}
+        <main className="space-y-5 rounded-3xl border border-white/90 bg-white/92 p-5 shadow-xl backdrop-blur-md sm:p-7">
           {/* Name & Position */}
           <div className="grid gap-4 sm:grid-cols-12">
             <div className="sm:col-span-5">
-              <label className="mb-1.5 block text-xs font-bold text-slate-400">球員姓名</label>
+              <label className="mb-1.5 block text-xs font-black text-slate-500">球員登錄名</label>
               <input
                 type="text"
                 maxLength={14}
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
                 placeholder="輸入名字"
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm font-bold text-white outline-none transition focus:border-emerald-400"
+                className="w-full rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2.5 text-sm font-black text-slate-900 outline-none transition focus:border-emerald-500"
               />
             </div>
 
             <div className="sm:col-span-7">
-              <label className="mb-1.5 block text-xs font-bold text-slate-400">守備位置</label>
+              <label className="mb-1.5 block text-xs font-black text-slate-500">守備位置</label>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {POSITIONS.map((pos) => {
                   const active = pos.id === positionId;
@@ -136,13 +157,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
                       key={pos.id}
                       type="button"
                       onClick={() => setPositionId(pos.id)}
-                      className={`rounded-xl border px-2 py-2 text-center transition ${
+                      className={`rounded-xl border-2 px-2 py-2 text-center transition ${
                         active
-                          ? 'border-emerald-400 bg-emerald-500/15 text-white'
-                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-950 shadow-sm'
+                          : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-800'
                       }`}
                     >
-                      <div className="font-mono-num text-[11px] font-black text-emerald-400">
+                      <div className="font-mono-num text-[11px] font-black text-emerald-600">
                         {pos.english}
                       </div>
                       <div className="text-xs font-bold">{pos.name}</div>
@@ -156,19 +177,19 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
           {/* Talent Draft */}
           <div>
             <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-300">
-                選擇天賦{' '}
-                <span className="font-mono-num text-emerald-400">
+              <span className="text-xs font-black text-slate-600">
+                開局天賦抽卡{' '}
+                <span className="font-mono-num text-emerald-600">
                   ({selectedTalentIds.length}/3)
                 </span>
               </span>
               <button
                 type="button"
                 onClick={handleReroll}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/10 px-2.5 py-1 text-xs font-bold text-amber-300 transition hover:bg-amber-500/20"
+                className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-700 transition hover:bg-amber-100"
               >
                 <Dices className="h-3.5 w-3.5" />
-                重抽
+                重抽天賦
               </button>
             </div>
 
@@ -180,21 +201,21 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
                     key={talent.id}
                     type="button"
                     onClick={() => toggleTalent(talent.id)}
-                    className={`rounded-xl border p-3 text-left transition ${
+                    className={`rounded-2xl border-2 p-3 text-left transition ${
                       selected
-                        ? `${RARITY_STYLES[talent.rarity]} ring-1 ring-emerald-400`
-                        : 'border-slate-800 bg-slate-950/60 opacity-65 hover:opacity-100'
+                        ? `${RARITY_STYLES[talent.rarity]} ring-2 ring-emerald-400/50 shadow-sm`
+                        : 'border-slate-200 bg-slate-50/70 opacity-65 hover:opacity-100'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-white">{talent.name}</span>
+                      <span className="text-sm font-black text-slate-900">{talent.name}</span>
                       <span
-                        className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-black ${RARITY_BADGE[talent.rarity]}`}
+                        className={`font-mono-num rounded-md px-1.5 py-0.5 text-[10px] font-black ${RARITY_BADGE[talent.rarity]}`}
                       >
                         {talent.rarity}
                       </span>
                     </div>
-                    <div className="mt-1 text-[11px] text-emerald-300/90">
+                    <div className="mt-1 text-[11px] font-bold text-emerald-700">
                       {talent.effectSummary}
                     </div>
                   </button>
@@ -203,21 +224,21 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
             </div>
           </div>
 
-          {/* Compact Initial Stats + Start Button */}
-          <div className="space-y-4 border-t border-slate-800 pt-5">
+          {/* Initial Stats + Play CTA */}
+          <div className="space-y-4 border-t border-slate-100 pt-4">
             <div className="grid grid-cols-4 gap-2 text-center">
               {[
-                { label: '⚾ 球技', value: previewStats.skill },
-                { label: '🛡️ 資安', value: previewStats.cyber },
-                { label: '🌟 名譽', value: previewStats.reputation },
-                { label: '🧠 心理', value: previewStats.mentality },
+                { label: '⚾ 球技', value: previewStats.skill, color: 'text-emerald-600' },
+                { label: '🛡️ 資安', value: previewStats.cyber, color: 'text-sky-600' },
+                { label: '🌟 名譽', value: previewStats.reputation, color: 'text-amber-600' },
+                { label: '🧠 心理', value: previewStats.mentality, color: 'text-violet-600' },
               ].map((s) => (
                 <div
                   key={s.label}
-                  className="rounded-xl border border-slate-800 bg-slate-950/70 py-2"
+                  className="rounded-xl border border-slate-200/80 bg-slate-50/90 py-2"
                 >
-                  <div className="text-[11px] text-slate-400">{s.label}</div>
-                  <div className="font-mono-num mt-0.5 text-base font-black text-white">
+                  <div className="text-[11px] font-bold text-slate-500">{s.label}</div>
+                  <div className={`font-mono-num mt-0.5 text-lg font-black ${s.color}`}>
                     {s.value}
                   </div>
                 </div>
@@ -230,10 +251,10 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
               onClick={() =>
                 onStart(playerName.trim(), positionId, selectedTalents, previewStats)
               }
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-6 py-3.5 text-base font-black text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-4 text-base font-black text-white shadow-lg shadow-emerald-500/30 transition hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Play className="h-4 w-4 fill-slate-950" />
-              重生 10 歲・開始棒球人生
+              <Play className="h-5 w-5 fill-white" />
+              Play Ball！重生 10 歲加入少棒隊
             </button>
           </div>
         </main>
