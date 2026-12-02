@@ -1,0 +1,328 @@
+import { useMemo, useState } from 'react';
+import { EndingScreen } from './components/EndingScreen';
+import { GameScreen } from './components/GameScreen';
+import { HandbookModal } from './components/HandbookModal';
+import { StartScreen } from './components/StartScreen';
+import { evaluateEnding } from './data/endings';
+import { FLAVOR_EVENTS } from './data/flavorEvents';
+import { pickQuestionsForStage } from './data/questions';
+import { POSITIONS, STAGES } from './data/stages';
+import {
+  AnsweredRecord,
+  LifeLogEntry,
+  PlayerStats,
+  PositionId,
+  QuizQuestion,
+  StageId,
+  StatDelta,
+  Talent,
+} from './types/game';
+
+type Phase = 'start' | 'playing' | 'ending';
+
+const QUESTIONS_PER_STAGE = 3;
+
+const clamp = (val: number) => Math.max(0, Math.min(100, Math.round(val)));
+
+function applyDelta(stats: PlayerStats, delta: StatDelta): PlayerStats {
+  return {
+    skill: clamp(stats.skill + (delta.skill ?? 0)),
+    cyber: clamp(stats.cyber + (delta.cyber ?? 0)),
+    reputation: clamp(stats.reputation + (delta.reputation ?? 0)),
+    mentality: clamp(stats.mentality + (delta.mentality ?? 0)),
+  };
+}
+
+export function App() {
+  const [phase, setPhase] = useState<Phase>('start');
+  const [handbookOpen, setHandbookOpen] = useState(false);
+
+  // Player Profile
+  const [playerName, setPlayerName] = useState('陳大谷');
+  const [positionId, setPositionId] = useState<PositionId>('pitcher');
+  const [talents, setTalents] = useState<Talent[]>([]);
+
+  // Game State
+  const [stats, setStats] = useState<PlayerStats>({
+    skill: 35,
+    cyber: 35,
+    reputation: 35,
+    mentality: 35,
+  });
+  const [stageIdx, setStageIdx] = useState(0);
+  const [questionIdx, setQuestionIdx] = useState(0);
+  const [stageQuestionsMap, setStageQuestionsMap] = useState<Record<StageId, QuizQuestion[]>>(
+    {} as Record<StageId, QuizQuestion[]>
+  );
+  const [selectedOptionId, setSelectedOptionId] = useState<'A' | 'B' | 'C' | 'D' | null>(null);
+  const [lastDelta, setLastDelta] = useState<StatDelta | null>(null);
+  const [streak, setStreak] = useState(0);
+  const [maxStreak, setMaxStreak] = useState(0);
+  const [logs, setLogs] = useState<LifeLogEntry[]>([]);
+  const [records, setRecords] = useState<AnsweredRecord[]>([]);
+  const [earlyFailReason, setEarlyFailReason] = useState<'cyber' | 'reputation' | undefined>(
+    undefined
+  );
+
+  const position = useMemo(
+    () => POSITIONS.find((p) => p.id === positionId) ?? POSITIONS[0],
+    [positionId]
+  );
+
+  const currentStage = STAGES[stageIdx] ?? STAGES[0];
+  const currentStageQuestions = stageQuestionsMap[currentStage.id] ?? [];
+  const currentQuestion = currentStageQuestions[questionIdx];
+  const currentAge = currentStage.years[questionIdx] ?? currentStage.years[0];
+
+  const handleStart = (
+    name: string,
+    posId: PositionId,
+    chosenTalents: Talent[],
+    initialStats: PlayerStats
+  ) => {
+    // Prepare 3 randomized questions for each of the 6 stages (18 total per run)
+    const map = {} as Record<StageId, QuizQuestion[]>;
+    STAGES.forEach((stage) => {
+      map[stage.id] = pickQuestionsForStage(stage.id, QUESTIONS_PER_STAGE);
+    });
+
+    const firstStage = STAGES[0];
+
+    setPlayerName(name);
+    setPositionId(posId);
+    setTalents(chosenTalents);
+    setStats(initialStats);
+    setStageQuestionsMap(map);
+    setStageIdx(0);
+    setQuestionIdx(0);
+    setSelectedOptionId(null);
+    setLastDelta(null);
+    setStreak(0);
+    setMaxStreak(0);
+    setRecords([]);
+    setEarlyFailReason(undefined);
+    setLogs([
+      {
+        id: `intro-${firstStage.id}`,
+        age: firstStage.years[0],
+        stageId: firstStage.id,
+        stageName: firstStage.shortName,
+        type: 'milestone',
+        title: `重生啟動！加入${firstStage.shortName}`,
+        summary: firstStage.stageIntro,
+      },
+    ]);
+    setPhase('playing');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const handleSelectOption = (optionId: 'A' | 'B' | 'C' | 'D') => {
+    if (selectedOptionId !== null || !currentQuestion) return;
+
+    const isCorrect = optionId === currentQuestion.correctOptionId;
+    setSelectedOptionId(optionId);
+
+    // Compute stat delta with talent modifiers
+    const computedDelta: StatDelta = {};
+    if (isCorrect) {
+      const extraSkill = talents.reduce((acc, t) => acc + (t.correctSkillBonus ?? 0), 0);
+      const extraCyber = talents.reduce((acc, t) => acc + (t.correctCyberBonus ?? 0), 0);
+      const extraRep = talents.reduce((acc, t) => acc + (t.correctRepBonus ?? 0), 0);
+      const streakBonus = streak >= 2 ? 2 : 0;
+
+      computedDelta.skill = (currentQuestion.reward.skill ?? 0) + extraSkill + streakBonus;
+      computedDelta.cyber = (currentQuestion.reward.cyber ?? 0) + extraCyber;
+      computedDelta.reputation = (currentQuestion.reward.reputation ?? 0) + extraRep;
+      computedDelta.mentality = currentQuestion.reward.mentality ?? 0;
+
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
+      setMaxStreak((prev) => Math.max(prev, nextStreak));
+    } else {
+      const reduction = Math.min(
+        0.55,
+        talents.reduce((acc, t) => acc + (t.wrongPenaltyReduction ?? 0), 0)
+      );
+      const factor = 1 - reduction;
+
+      computedDelta.skill = currentQuestion.penalty.skill
+        ? Math.round(currentQuestion.penalty.skill * factor)
+        : 0;
+      computedDelta.cyber = currentQuestion.penalty.cyber
+        ? Math.round(currentQuestion.penalty.cyber * factor)
+        : 0;
+      computedDelta.reputation = currentQuestion.penalty.reputation
+        ? Math.round(currentQuestion.penalty.reputation * factor)
+        : 0;
+      computedDelta.mentality = currentQuestion.penalty.mentality
+        ? Math.round(currentQuestion.penalty.mentality * factor)
+        : 0;
+
+      setStreak(0);
+    }
+
+    const nextStats = applyDelta(stats, computedDelta);
+    setStats(nextStats);
+    setLastDelta(computedDelta);
+
+    setRecords((prev) => [
+      ...prev,
+      {
+        question: currentQuestion,
+        selectedOptionId: optionId,
+        isCorrect,
+        age: currentAge,
+      },
+    ]);
+
+    setLogs((prev) => [
+      {
+        id: `q-${currentQuestion.id}-${Date.now()}`,
+        age: currentAge,
+        stageId: currentStage.id,
+        stageName: currentStage.shortName,
+        type: 'quiz_result',
+        isCorrect,
+        questionId: currentQuestion.id,
+        title: isCorrect
+          ? `✅ 破解「${currentQuestion.categoryTag}」試煉`
+          : `❌ 在「${currentQuestion.categoryTag}」試煉失分`,
+        summary: currentQuestion.keyTakeaway,
+        delta: computedDelta,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleNextTurn = () => {
+    // Check early game over
+    if (stats.cyber <= 0) {
+      setEarlyFailReason('cyber');
+      setPhase('ending');
+      return;
+    }
+    if (stats.reputation <= 0) {
+      setEarlyFailReason('reputation');
+      setPhase('ending');
+      return;
+    }
+
+    // Advance within stage or to next stage
+    if (questionIdx + 1 < currentStageQuestions.length) {
+      const nextQIdx = questionIdx + 1;
+      const nextAge = currentStage.years[nextQIdx] ?? currentAge + 1;
+
+      // Trigger a baseball life flavor event between questions
+      const stageFlavors = FLAVOR_EVENTS.filter((e) => e.stageId === currentStage.id);
+      const flavor = stageFlavors[questionIdx % stageFlavors.length];
+      if (flavor) {
+        setStats((prev) => applyDelta(prev, flavor.delta));
+        setLogs((prev) => [
+          {
+            id: `flavor-${currentStage.id}-${nextQIdx}-${Date.now()}`,
+            age: nextAge,
+            stageId: currentStage.id,
+            stageName: currentStage.shortName,
+            type: 'flavor',
+            title: `⚾ ${flavor.title}`,
+            summary: flavor.description,
+            delta: flavor.delta,
+          },
+          ...prev,
+        ]);
+      }
+
+      setQuestionIdx(nextQIdx);
+      setSelectedOptionId(null);
+      setLastDelta(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (stageIdx + 1 < STAGES.length) {
+      const nextStage = STAGES[stageIdx + 1];
+      setStageIdx(stageIdx + 1);
+      setQuestionIdx(0);
+      setSelectedOptionId(null);
+      setLastDelta(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      setLogs((prev) => [
+        {
+          id: `stage-${nextStage.id}-${Date.now()}`,
+          age: nextStage.years[0],
+          stageId: nextStage.id,
+          stageName: nextStage.shortName,
+          type: 'milestone',
+          title: `🎉 晉級「${nextStage.shortName}」！（${nextStage.league}）`,
+          summary: nextStage.stageIntro,
+        },
+        ...prev,
+      ]);
+    } else {
+      setPhase('ending');
+    }
+  };
+
+  const handleRestart = () => {
+    setPhase('start');
+    setSelectedOptionId(null);
+    setLastDelta(null);
+  };
+
+  const accuracy =
+    records.length > 0 ? records.filter((r) => r.isCorrect).length / records.length : 0;
+
+  const ending = useMemo(
+    () => evaluateEnding(stats, accuracy, earlyFailReason),
+    [stats, accuracy, earlyFailReason]
+  );
+
+  return (
+    <>
+      {phase === 'start' && (
+        <StartScreen
+          onStart={handleStart}
+          onOpenHandbook={() => setHandbookOpen(true)}
+        />
+      )}
+
+      {phase === 'playing' && currentQuestion && (
+        <GameScreen
+          playerName={playerName}
+          position={position}
+          talents={talents}
+          stats={stats}
+          lastDelta={lastDelta}
+          currentStage={currentStage}
+          questionIndexInStage={questionIdx}
+          totalQuestionsInStage={currentStageQuestions.length}
+          currentAge={currentAge}
+          currentQuestion={currentQuestion}
+          selectedOptionId={selectedOptionId}
+          streak={streak}
+          logs={logs}
+          onSelectOption={handleSelectOption}
+          onNextTurn={handleNextTurn}
+          onOpenHandbook={() => setHandbookOpen(true)}
+          onRestart={handleRestart}
+        />
+      )}
+
+      {phase === 'ending' && (
+        <EndingScreen
+          playerName={playerName}
+          position={position}
+          talents={talents}
+          stats={stats}
+          ending={ending}
+          records={records}
+          maxStreak={maxStreak}
+          onRestart={handleRestart}
+          onOpenHandbook={() => setHandbookOpen(true)}
+        />
+      )}
+
+      <HandbookModal isOpen={handbookOpen} onClose={() => setHandbookOpen(false)} />
+    </>
+  );
+}
+
+export default App;
