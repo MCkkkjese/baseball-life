@@ -40,7 +40,7 @@ export const StageCutscene: React.FC<StageCutsceneProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-stage-zoom relative w-full max-w-lg overflow-hidden rounded-[2rem] border-2 border-white bg-white/95 p-7 text-center shadow-2xl"
+        className="animate-stage-zoom relative w-full max-w-xl overflow-hidden rounded-[2rem] border-2 border-white bg-white/95 p-8 text-center shadow-2xl"
       >
         {/* Flying Baseball Animation */}
         <div className="pointer-events-none relative mx-auto mb-3 flex h-16 w-48 items-center justify-center overflow-visible">

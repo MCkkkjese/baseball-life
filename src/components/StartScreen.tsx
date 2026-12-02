@@ -89,7 +89,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onStart, onOpenHandboo
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-8">
-      <div className="w-full max-w-2xl space-y-4">
+      <div className="w-full max-w-3xl space-y-5">
         {/* Bright Game Title Banner */}
         <header className="flex items-center justify-between gap-3 rounded-3xl border border-white/80 bg-white/90 px-6 py-4 shadow-lg backdrop-blur-md">
           <div>

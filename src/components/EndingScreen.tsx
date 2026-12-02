@@ -79,7 +79,7 @@ export const EndingScreen: React.FC<EndingScreenProps> = ({
 
   return (
     <div className="min-h-screen px-4 py-8">
-      <div className="mx-auto max-w-3xl space-y-5">
+      <div className="mx-auto max-w-4xl space-y-5">
         {/* Bright Collector Ending Card */}
         <section
           className={`animate-stage-zoom rounded-3xl border-2 p-6 shadow-2xl backdrop-blur-md sm:p-8 ${TIER_STYLES[ending.tier]}`}

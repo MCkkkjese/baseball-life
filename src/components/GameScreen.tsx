@@ -146,7 +146,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     <div className="min-h-screen pb-14">
       {/* Crisp White Sticky Game HUD */}
       <header className="sticky top-0 z-30 border-b border-white/80 bg-white/92 shadow-sm backdrop-blur-md">
-        <div className="mx-auto max-w-3xl px-4 py-2.5">
+        <div className="mx-auto max-w-4xl px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             {/* Player Jersey + Prominent Age & Grade */}
             <div className="flex items-center gap-2">
@@ -244,7 +244,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       </header>
 
       {/* Main Centered Game Arena */}
-      <main className="mx-auto mt-4 max-w-3xl space-y-4 px-4">
+      <main className="mx-auto mt-5 max-w-4xl space-y-4 px-4">
         {/* Highlighted Stage & Age/Grade Spotlight Banner */}
         <section
           className={`overflow-hidden rounded-3xl border-2 bg-white/92 shadow-lg backdrop-blur-md ${theme.ring}`}
